@@ -1,10 +1,10 @@
 
+import '../config/env.ts'
 import { type Request , type Response , type NextFunction } from 'express'
 import jwt, { type JwtPayload} from 'jsonwebtoken'
-import dotenv from 'dotenv'
-dotenv.config()
+import { logger } from '../logging/index.ts'
 
-import { setRefreshCookie , rotateRefreshToken} from '../utility/tokens.ts'
+const log = logger.child({ component: 'authentication' })
 
 declare global {
 namespace Express {
@@ -20,6 +20,7 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
   const accessToken = req.headers.authorization?.split(' ')[1]
  
   if(!accessToken){
+        log.debug({}, 'Access token missing')
         res.status(401).json({
             success: false , 
             error:{
@@ -36,7 +37,7 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
       req.userId = decoded.Id as string
       return next()
     } catch {
-      // expired / invalid -> fall through to refresh token
+       log.debug({}, 'Access token verification failed')
        res.status(401).json({
             success: false , 
             error:{
@@ -69,4 +70,3 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
 //     res.status(401).json({ message: 'Authentication failed' })
 //   }
 // }
- 

@@ -1,54 +1,63 @@
+import './src/config/env.ts';
 import express from 'express';
 import { createServer } from 'node:http';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
-import Auth_router from './src/routes/authroutes.ts'
-import redis from './src/config/redis.ts'
-import workspaceInvitationRouter from './src/routes/workspace.routes/workspaceInvitation.routes.ts'
-import workspaceOperationRouter from './src/routes/workspace.routes/workspaceOperation.routes.ts'
-import TaskOperation from './src/routes/Task.routes/taskOperation.ts'
-import getActivity from "./src/routes/activity.routes/getActivities.ts"
+import redis from './src/config/redis.ts';
+import { logRequests, logUnhandledErrors } from './src/logging/http-logging.ts';
+import { logger } from './src/logging/index.ts';
+import activityRouter from './src/modules/activity/activity.routes.ts';
+import authRouter from './src/modules/auth/auth.routes.ts';
+import channelRouter from './src/modules/channels/channel.routes.ts';
+import messageRouter from './src/modules/messages/message.routes.ts';
+import taskRouter from './src/modules/tasks/task.routes.ts';
+import workspaceInvitationRouter from './src/modules/workspaces/workspace-invitation.routes.ts';
+import workspaceRouter from './src/modules/workspaces/workspace.routes.ts';
 import { initRealtime } from './src/realtime/socket.ts';
-import ChatChannelRoutes from './src/routes/ChatChannel.routes/createchannels.ts';
-import MessageRoutes from "./src/routes/Message.routes/message.routes.ts";
 
 const app = express();
 const server = createServer(app);
+const log = logger.child({ component: 'server' });
 initRealtime(server);
 
+app.use(logRequests);
 app.use(express.json({ limit: '5mb' }));
 app.use(cookieParser());
 app.use(cors({
   origin: ['http://localhost:5173', 'http://localhost:3000'],
   credentials: true,
-  exposedHeaders: ['x-access-token'] // <-- Allows JS to read req.getResponseHeader('x-access-token')
+  exposedHeaders: ['x-access-token', 'x-request-id'],
 }));
 
-app.use( '/api/auth' , Auth_router);
+app.use('/api/auth', authRouter);
 app.use('/api', workspaceInvitationRouter);
-app.use('/api', workspaceOperationRouter);
-app.use('/api/Task' , TaskOperation);
-app.use("/api/activity" , getActivity);
-app.use("/api/channel" , ChatChannelRoutes);
-app.use("/api/message" , MessageRoutes);
+app.use('/api', workspaceRouter);
+app.use('/api/Task', taskRouter);
+app.use('/api/activity', activityRouter);
+app.use('/api/channel', channelRouter);
+app.use('/api/message', messageRouter);
+app.use(logUnhandledErrors);
 
-const PORT = process.env.Server_Port || 3000;
+const port = process.env.Server_Port || 3000;
 
+server.on('error', (err) => {
+  log.error({ err, port }, 'HTTP server error');
+  process.exitCode = 1;
+  if (redis.isOpen) redis.destroy();
+});
 
-async function connection(){
-    try{
-
-      await redis.connect();
-      console.log( 'connect to redis database ');
-
-        server.listen(PORT, () => {
-          console.log(`Server running on http://localhost:${PORT}`);
-        });
-    }catch(err: any){
-
-      console.log(' error in connecting to database => ' + err);
-    }
-
+async function startServer(): Promise<void> {
+  try {
+    await redis.connect();
+    server.listen(port, () => {
+      const address = server.address();
+      log.info({ port: typeof address === 'object' && address ? address.port : port }, 'HTTP server listening');
+    });
+  } catch (err) {
+    log.error({ err }, 'Backend startup failed');
+    process.exitCode = 1;
+    if (redis.isOpen) redis.destroy();
+  }
 }
 
-connection();
+void startServer();

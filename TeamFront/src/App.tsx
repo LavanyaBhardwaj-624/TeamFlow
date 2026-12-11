@@ -25,21 +25,32 @@ const WorkspaceSync: React.FC = () => {
      enabled: isAuthenticated && Boolean(activeWorkspaceId) 
     });
   const tasks = useQuery({
-     queryKey: ['tasks', activeWorkspaceId],
+      queryKey: ['tasks', activeWorkspaceId],
       queryFn: () => taskService.getTasksByWorkspace(activeWorkspaceId), 
       enabled: isAuthenticated && Boolean(activeWorkspaceId) 
     });
-  const activities = useQuery({ queryKey: ['activities', activeWorkspaceId], 
-    queryFn: () => activityService.getActivitiesByWorkspace(activeWorkspaceId as string),
+  const activities = useQuery({
+     queryKey: ['activities', activeWorkspaceId], 
+     queryFn: () => activityService.getActivitiesByWorkspace(activeWorkspaceId as string),
      enabled: isAuthenticated && Boolean(activeWorkspaceId)
      });
     useEffect(() => { 
      if (workspaces.data)
        setWorkspaces(workspaces.data.data); 
       }, [workspaces.data, setWorkspaces]);
-  useEffect(() => { if (members.data) setMembers(members.data.data); }, [members.data, setMembers]);
-  useEffect(() => { if (tasks.data) setTasks(tasks.data.data); }, [tasks.data, setTasks]);
-  useEffect(() => { if (activities.data) setActivities(activities.data.data); }, [activities.data, setActivities]);
+
+  useEffect(() => {
+     if (members.data)
+       setMembers(members.data.data); 
+    }, [members.data, setMembers]);
+
+  useEffect(() => { if (tasks.data) 
+    setTasks(tasks.data.data); 
+  }, [tasks.data, setTasks]);
+
+  useEffect(() => { if (activities.data) 
+    setActivities(activities.data.data); 
+  }, [activities.data, setActivities]);
   return null;
 };
 
@@ -52,10 +63,41 @@ const RealtimeSync: React.FC = () => {
         return; 
       }
        connectSocket(token);
-        return () => disconnectSocket(); 
+      return () => disconnectSocket(); 
   }, [isAuthenticated, token]);
-  useEffect(() => { if (activeWorkspaceId && socket.connected) socket.emit('workspace:join', activeWorkspaceId); return () => { if (activeWorkspaceId) socket.emit('workspace:leave', activeWorkspaceId); }; }, [activeWorkspaceId]);
-  useEffect(() => { const onWorkspace = (payload: { workspace?: import('@/types').Workspace }) => { if (payload.workspace) addWorkspace(payload.workspace); }; const onTask = (payload: { task?: import('@/types').Task }) => { if (payload.task) setTasks([payload.task, ...tasks.filter((task) => task.id !== payload.task?.id)]); }; const onTaskUpdated = (payload: import('@/types').Task & { deleted?: boolean }) => setTasks(payload.deleted ? tasks.filter((task) => task.id !== payload.id) : tasks.map((task) => task.id === payload.id ? { ...task, ...payload } : task)); const onActivity = (activity: import('@/types').Activity) => setActivities([activity, ...activities.filter((item) => item.id !== activity.id)]); socket.on('workspace:created', onWorkspace); socket.on('task:created', onTask); socket.on('task:updated', onTaskUpdated); socket.on('activity:created', onActivity); return () => { socket.off('workspace:created', onWorkspace); socket.off('task:created', onTask); socket.off('task:updated', onTaskUpdated); socket.off('activity:created', onActivity); }; }, [addWorkspace, setTasks, setActivities, tasks, activities]);
+  
+  useEffect(() => { 
+    if (activeWorkspaceId && socket.connected) 
+      socket.emit('workspace:join', activeWorkspaceId); 
+    return () => { 
+      if (activeWorkspaceId) 
+        socket.emit('workspace:leave', activeWorkspaceId); 
+      }; 
+    }, [activeWorkspaceId]);
+
+  useEffect(() => { 
+    const onWorkspace = (payload: { workspace?: import('@/types').Workspace }) => { 
+      if (payload.workspace)
+         addWorkspace(payload.workspace);
+     }; 
+     const onTask = (payload: { task?: import('@/types').Task }) => {
+       if (payload.task)
+         setTasks([payload.task, ...tasks.filter((task) => task.id !== payload.task?.id)]); 
+        }; 
+    const onTaskUpdated = (payload: import('@/types').Task & { deleted?: boolean }) => 
+      setTasks(payload.deleted ? tasks.filter((task) => task.id !== payload.id) : tasks.map((task) => task.id === payload.id ? { ...task, ...payload } : task)); 
+    
+    const onActivity = (activity: import('@/types').Activity) => setActivities([activity, ...activities.filter((item) => item.id !== activity.id)]); 
+
+    socket.on('workspace:created', onWorkspace); 
+    socket.on('task:created', onTask); 
+    socket.on('task:updated', onTaskUpdated); 
+    socket.on('activity:created', onActivity); 
+    return () => { socket.off('workspace:created', onWorkspace); 
+      socket.off('task:created', onTask); 
+      socket.off('task:updated', onTaskUpdated); 
+      socket.off('activity:created', onActivity); }; 
+    }, [addWorkspace, setTasks, setActivities, tasks, activities]);
   return null;
 };
 

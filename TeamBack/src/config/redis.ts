@@ -1,10 +1,10 @@
-import redis from 'redis'
+import './env.ts';
+import redis from 'redis';
+import { logger } from '../logging/index.ts';
 
-const {createClient} = redis;
+const log = logger.child({ component: 'redis' });
 
-import dotenv from 'dotenv'
-dotenv.config()
-const client = createClient({
+const client = redis.createClient({
     username: 'default',
     password: process.env.redis_password,
     socket: {
@@ -13,6 +13,8 @@ const client = createClient({
     }
 });
 
+client.on('ready', () => log.info({}, 'Redis connection ready'));
+client.on('reconnecting', () => log.debug({}, 'Reconnecting to Redis'));
+client.on('error', (error) => log.error({ err: error }, 'Redis client error'));
 
-export default client
- 
+export default client;

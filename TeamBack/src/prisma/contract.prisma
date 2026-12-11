@@ -248,10 +248,10 @@ model JoinRequest {
   id         Uuid           @id @default(uuid())
   channelId  Uuid
   senderId   Uuid
-  responseBy Uuid?          // team head / admin; null until someone responds
-  status     RequestStatus  @default(PENDING) // single source of truth
+  responseBy Uuid?          
+  status     RequestStatus  @default(PENDING) 
   createdAt  Timestamptz(6) @default(now())
-  responseAt Timestamptz(6)?                  // null while pending
+  responseAt Timestamptz(6)?                  
 
   channel   ChatChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
   sender    User        @relation("JoinRequestSender", fields: [senderId], references: [id], onDelete: Cascade)
@@ -264,11 +264,11 @@ model JoinRequest {
 model Message {
   id        Uuid           @id @default(uuid())
   channelId Uuid
-  senderId  Uuid?          // nullable so onDelete: SetNull is valid
+  senderId  Uuid?          
   content   String
   createdAt Timestamptz(6) @default(now())
-  editedAt  Timestamptz(6)? // null until the message is edited
-  deletedAt Timestamptz(6)? // null = not deleted (soft delete)
+  editedAt  Timestamptz(6)? 
+  deletedAt Timestamptz(6)? 
 
   channel ChatChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
   sender  User?       @relation("MessageSender" , fields: [senderId], references: [id], onDelete: SetNull)

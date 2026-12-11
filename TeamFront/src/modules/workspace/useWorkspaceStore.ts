@@ -17,18 +17,15 @@ interface WorkspaceState {
   setActiveWorkspaceId: (id: string | null) => void;
 }
 
-/**
- * Returns the last active workspace ID from localStorage,
- * or null if nothing is stored (e.g., brand-new user with no workspaces).
- * Never falls back to mock / fake data.
- */
 const getStoredWorkspaceId = (): string | null => {
   const stored = localStorage.getItem(STORAGE_KEYS.ACTIVE_WORKSPACE_ID);
   return stored || null;
 };
 
 const getStoredWorkspaces = (): Workspace[] => {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEYS.WORKSPACES) ?? '[]') as Workspace[]; } catch { return []; }
+  try {
+     return JSON.parse(localStorage.getItem(STORAGE_KEYS.WORKSPACES) ?? '[]') as Workspace[];
+     } catch { return []; }
 };
 
 export const useWorkspaceStore = create<WorkspaceState>((set) => ({
