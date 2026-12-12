@@ -16,9 +16,11 @@ type TaskDraft = {
   dueDate: string | null;
 };
 
-type ResponseBody = {
-  status?: unknown;
-  output?: { type?: string; content?: { type?: string; text?: unknown }[] }[];
+type GeminiResponse = {
+  candidates?: {
+    finishReason?: string;
+    content?: { parts?: { text?: string; thought?: boolean }[] };
+  }[];
 };
 
 const log = logger.child({ component: 'task-draft' });
@@ -32,22 +34,17 @@ const instructions = [
   'Use YYYY-MM-DD for an explicit due date. Resolve relative dates using messageDate. Return null for missing, ambiguous, or past deadlines.',
 ].join('\n');
 
-const format = {
-  type: 'json_schema',
-  name: 'task_draft',
-  strict: true,
-  schema: {
-    type: 'object',
-    properties: {
-      title: { type: ['string', 'null'] },
-      description: { type: 'string' },
-      assigneeMention: { type: ['string', 'null'] },
-      assignedToSender: { type: 'boolean' },
-      dueDate: { type: ['string', 'null'] },
-    },
-    required: ['title', 'description', 'assigneeMention', 'assignedToSender', 'dueDate'],
-    additionalProperties: false,
+const draftSchema = {
+  type: 'object',
+  properties: {
+    title: { type: ['string', 'null'] },
+    description: { type: 'string' },
+    assigneeMention: { type: ['string', 'null'] },
+    assignedToSender: { type: 'boolean' },
+    dueDate: { type: ['string', 'null'] },
   },
+  required: ['title', 'description', 'assigneeMention', 'assignedToSender', 'dueDate'],
+  additionalProperties: false,
 };
 
 function normalizeName(value: string): string {
@@ -77,36 +74,45 @@ function validateDate(value: unknown, today: string): string | null {
 }
 
 export async function extractTaskDraft(input: TaskDraftInput): Promise<TaskDraft | null> {
-  const apiKey = process.env.OPENAI_API_KEY?.trim();
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey || !input.message.trim() || input.message.length > 8000) return null;
 
+  const model = process.env.GEMINI_TASK_DRAFT_MODEL?.trim() || 'gemini-3.5-flash-lite';
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const content = JSON.stringify({
+    message: input.message,
+    messageDate: input.messageDate ?? input.today,
+    today: input.today,
+  });
+
   try {
-    const response = await fetch('https://api.openai.com/v1/responses', {
+    const response = await fetch(url, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(8000),
       body: JSON.stringify({
-        model: process.env.OPENAI_TASK_DRAFT_MODEL?.trim() || 'gpt-5.4-mini',
-        instructions,
-        input: JSON.stringify({ message: input.message, messageDate: input.messageDate ?? input.today, today: input.today }),
-        text: { format },
-        store: false,
-        max_output_tokens: 1000,
+        systemInstruction: { parts: [{ text: instructions }] },
+        contents: [{ role: 'user', parts: [{ text: content }] }],
+        generationConfig: {
+          maxOutputTokens: 1000,
+          responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema: draftSchema } },
+        },
       }),
     });
 
     if (!response.ok) {
-      log.warn({ status: response.status }, 'Task draft provider returned an error');
+      log.warn({ status: response.status }, 'Gemini task draft request returned an error');
       await response.body?.cancel();
       return null;
     }
 
-    const result = await response.json() as ResponseBody | null;
-    if (result?.status !== 'completed' || !Array.isArray(result.output)) return null;
-    const output = result.output.find(item => item?.type === 'message');
-    if (!Array.isArray(output?.content)) return null;
-    const text = output.content.find(item => item?.type === 'output_text')?.text;
-    if (typeof text !== 'string') return null;
+    const result = await response.json() as GeminiResponse | null;
+    const candidate = result?.candidates?.[0];
+    const parts = candidate?.content?.parts;
+    if (candidate?.finishReason !== 'STOP' || !Array.isArray(parts)) return null;
+    const text = parts.filter(part => !part?.thought && typeof part?.text === 'string')
+      .map(part => part.text).join('');
+    if (!text) return null;
 
     const draft = JSON.parse(text) as Record<string, unknown> | null;
     if (typeof draft?.title !== 'string' || typeof draft.description !== 'string' ||
@@ -123,7 +129,7 @@ export async function extractTaskDraft(input: TaskDraftInput): Promise<TaskDraft
       dueDate: validateDate(draft.dueDate, input.today),
     };
   } catch {
-    log.warn({}, 'Task draft provider request failed');
+    log.warn({}, 'Gemini task draft request failed');
     return null;
   }
 }

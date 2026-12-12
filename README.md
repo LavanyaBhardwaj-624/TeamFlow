@@ -11,9 +11,11 @@ The backend writes one JSON record per event to stdout or stderr. Set `LOG_LEVEL
 
 Choose **Create task from message** on a message in a public channel you've joined. Review the editable draft and choose an assignee before saving. The task details link back to the message.
 
-To enable AI drafting, set `OPENAI_API_KEY` in `TeamBack/.env` for local development or in the backend service environment for deployment. `OPENAI_TASK_DRAFT_MODEL` is optional and defaults to `gpt-5.4-mini`. Restart the backend after changing either value.
+To use Gemini for AI drafting, create a key in Google AI Studio and set `GEMINI_API_KEY` in `TeamBack/.env` locally or in the backend service environment for deployment. Restart the backend after setting the key. `GEMINI_TASK_DRAFT_MODEL` is optional and defaults to `gemini-3.5-flash-lite`, which is available on the free tier. [Google AI Studio keys](https://aistudio.google.com/api-keys) · [Model pricing](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite)
 
-AI drafting sends the selected message and calendar dates to OpenAI. TeamFlow matches names to workspace members locally. When no AI draft is available, the form opens for manual entry.
+If the Gemini key is missing, Gemini is unavailable, or the quota is exhausted, the form opens for manual entry.
+
+AI drafting sends the selected message and calendar dates to Gemini. TeamFlow matches names to workspace members locally. Use sample messages when testing on Gemini's free tier. Google may use free-tier inputs and outputs to improve its products. [Gemini API data terms](https://aistudio.google.com/docs/terms#data-use-unpaid)
 
 ## Deploying the backend on Render
 
