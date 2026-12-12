@@ -19,3 +19,7 @@ export const createTaskSchema = z.object({
 
 export type CreateTaskFormValues = z.infer<typeof createTaskSchema>;
 
+export const createMessageTaskSchema = createTaskSchema.extend({
+  description: z.string().max(500, 'Description cannot exceed 500 characters'),
+  dueDate: z.string(),
+});

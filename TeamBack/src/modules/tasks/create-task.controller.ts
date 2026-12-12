@@ -4,6 +4,7 @@ import parseDueDate from '../../utils/parse-date.ts';
 import { emitWorkspaceEvent } from '../../realtime/socket.ts';
 import { Temporal } from "@js-temporal/polyfill";
 import { logger } from '../../logging/index.ts';
+import { findTaskSourceMessage, isChatId } from '../messages/task-source.ts';
 
 const log = logger.child({ component: 'tasks' });
 
@@ -19,7 +20,7 @@ const createTask = async (req: Request, res: Response, _next: NextFunction): Pro
   const userId = req.userId;
   if (!userId) return void fail(res, 401, 'UNAUTHENTICATED', 'Authentication required');
 
-  const { title, description, status, priority, dueDate, tags, workspaceId, assigneeId } = req.body ?? {};
+  const { title, description, status, priority, dueDate, tags, workspaceId, assigneeId, sourceMessageId } = req.body ?? {};
 
   if (typeof title !== 'string' || !title.trim())
     return void fail(res, 400, 'VALIDATION_ERROR', 'Task title is required');
@@ -38,6 +39,9 @@ const createTask = async (req: Request, res: Response, _next: NextFunction): Pro
 
   if (typeof workspaceId !== 'string' || typeof assigneeId !== 'string')
     return void fail(res, 400, 'VALIDATION_ERROR', 'workspaceId and assigneeId are required');
+
+  if (sourceMessageId !== undefined && !isChatId(sourceMessageId))
+    return void fail(res, 400, 'VALIDATION_ERROR', 'sourceMessageId must be a valid message ID');
 
   if (tags !== undefined &&
       (!Array.isArray(tags) || tags.length > 10 ||
@@ -70,6 +74,11 @@ const createTask = async (req: Request, res: Response, _next: NextFunction): Pro
       return;
     }
     const result = await db.transaction(async (tx) => {
+      const source = sourceMessageId === undefined
+        ? null
+        : await findTaskSourceMessage(userId, sourceMessageId, { workspaceId }, tx.orm.public);
+      if (sourceMessageId !== undefined && !source) return null;
+
       const task = await tx.orm.public.Task.create({
         workspaceId,
         createdBy: userId,
@@ -96,7 +105,8 @@ const createTask = async (req: Request, res: Response, _next: NextFunction): Pro
         taskId: task.id,
         actorId: userId,
         type: "TASK_CREATED",
-        description: `A task  is created by the member ${creatorMembership.user.name} to the member ${assigneeMembership.user.name}`
+        description: `A task  is created by the member ${creatorMembership.user.name} to the member ${assigneeMembership.user.name}`,
+        ...(source && { metadata: { sourceMessage: { channelId: source.channelId, messageId: source.id } } }),
       })
 
       const TaskAssignedActivity = await tx.orm.public.TaskActivity.create({
@@ -109,6 +119,10 @@ const createTask = async (req: Request, res: Response, _next: NextFunction): Pro
 
       return { task, taskAssigned , TaskCreateActivity , TaskAssignedActivity };
     });
+
+    if (!result) {
+      return void fail(res, 404, 'MESSAGE_UNAVAILABLE', 'The source message is no longer available in this workspace');
+    }
 
     res.status(201).json({
       success: true,

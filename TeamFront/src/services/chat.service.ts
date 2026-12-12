@@ -25,6 +25,15 @@ export type ChatMessage = {
   deletedAt?: string | null;
 };
 
+export type ChatTaskDraft = {
+  title: string;
+  description: string;
+  assigneeId: string | null;
+  dueDate: string | null;
+  possibleDuplicates: Array<{ id: string; title: string }>;
+  mode: 'ai' | 'manual';
+};
+
 export type JoinRequestGroup = {
   channelName: string;
   workspaceName: string;
@@ -61,6 +70,19 @@ class ChatService {
       return response.data.data;
     } catch (err) {
       throw new Error(getErrorMessage(err, 'Failed to send message.'));
+    }
+  }
+
+  async draftTask(channelId: string, messageId: string): Promise<ChatTaskDraft> {
+    try {
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const response = await apiClient.post<{ data: ChatTaskDraft }>(
+        `/api/message/${channelId}/${messageId}/task-draft`,
+        { timeZone },
+      );
+      return response.data.data;
+    } catch (err) {
+      throw new Error(getErrorMessage(err, 'Failed to prepare a task from this message.'));
     }
   }
 

@@ -121,7 +121,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
       <div className="mt-4 flex items-center justify-between pt-2.5 border-t border-line/60">
         <div className="flex items-center gap-1 text-[11px] text-ink-subtle">
           <Calendar className="w-3 h-3" />
-          <span>{formatShortDate(task.dueDate)}</span>
+          <span>{task.dueDate ? formatShortDate(task.dueDate) : 'No due date'}</span>
         </div>
 
         {assignee ? (

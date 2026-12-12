@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import {
   Calendar,
   Clock,
@@ -21,6 +22,7 @@ import { taskService } from '@/services/task.service';
 import { useAuthStore } from '@/modules/auth/useAuthStore';
 import { formatRelativeTime, formatShortDate } from '@/lib/utils';
 import { TASK_PRIORITY_CONFIG, TASK_STATUS_CONFIG } from '@/config/constants';
+import { buildWorkspaceRoute } from '@/config/routes';
 
 interface TaskDetailSheetProps {
   task: Task | null;
@@ -39,6 +41,12 @@ export const TaskDetailSheet: React.FC<TaskDetailSheetProps> = ({
 }) => {
   const queryClient = useQueryClient();
   const { user: currentUser } = useAuthStore();
+  const { data: taskDetails } = useQuery({
+    queryKey: ['task-details', task?.id],
+    queryFn: task ? () => taskService.getTaskById(task.id) : skipToken,
+    enabled: isOpen && Boolean(task),
+  });
+  const sourceMessage = taskDetails?.data.sourceMessage;
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -75,8 +83,8 @@ export const TaskDetailSheet: React.FC<TaskDetailSheetProps> = ({
           description,
           status,
           priority,
-          assigneeId,
-          dueDate: new Date(dueDate).toISOString(),
+          assigneeId: assigneeId === task.assigneeId ? undefined : assigneeId,
+          dueDate: dueDate && dueDate !== task.dueDate?.split('T')[0] ? new Date(dueDate).toISOString() : undefined,
           tags,
         },
         currentUser.id
@@ -234,6 +242,17 @@ export const TaskDetailSheet: React.FC<TaskDetailSheetProps> = ({
             </span>
             <span className="text-ink">{task.createdAt ? formatRelativeTime(task.createdAt) : 'Recently'}</span>
           </div>
+          {sourceMessage && (
+            <Link
+              to={{
+                pathname: buildWorkspaceRoute(task.workspaceId, 'chat'),
+                search: new URLSearchParams({ channel: sourceMessage.channelId, message: sourceMessage.messageId }).toString(),
+              }}
+              className="inline-block font-medium text-brand hover:underline"
+            >
+              View source message
+            </Link>
+          )}
         </div>
 
         {/* Action Buttons */}

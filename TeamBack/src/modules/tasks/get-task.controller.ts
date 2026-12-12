@@ -2,6 +2,7 @@
 import {type Response , type Request } from 'express';
 import { db } from '../../prisma/db.ts'
 import { logger } from '../../logging/index.ts';
+import { readTaskSource } from '../messages/task-source.ts';
 
 const log = logger.child({ component: 'tasks' });
 
@@ -37,10 +38,18 @@ const getTaskById = async (req: Request<{taskId: string}> , res: Response) : Pro
      }
 
    
+     const creation = await db.orm.public.TaskActivity.where({
+        taskId, workspaceId: task.workspaceId, type: 'TASK_CREATED',
+     }).first();
+     const source = readTaskSource(creation?.metadata);
+     const sourceChannel = source && await db.orm.public.ChatChannel.where({
+        id: source.channelId, workspaceId: task.workspaceId, type: 'PUBLIC',
+     }).first();
+
         res.status(200).json({
                 success: true,
                 message: " Tasks retrieved successfully.",
-                data: task,
+                data: { ...task, sourceMessage: sourceChannel ? source : null },
                 });  
 
 
