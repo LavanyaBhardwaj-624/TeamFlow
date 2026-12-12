@@ -62,6 +62,7 @@ export interface Task {
   assigneeId: string;
   createdAt?: string;
   updatedAt?: string;
+  sourceMessage?: { channelId: string; messageId: string } | null;
 }
 
 export interface Activity {

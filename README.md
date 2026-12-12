@@ -7,6 +7,14 @@ Backend routes and controllers are grouped by feature in `TeamBack/src/modules`.
 
 The backend writes one JSON record per event to stdout or stderr. Set `LOG_LEVEL` in `TeamBack/.env` to `debug`, `info`, `warn`, `error`, or `silent`. The default is `info`. Use the `x-request-id` response header to find logs for a specific HTTP request.
 
+## Create a task from chat
+
+Choose **Create task from message** on a message in a public channel you've joined. Review the editable draft and choose an assignee before saving. The task details link back to the message.
+
+To enable AI drafting, set `OPENAI_API_KEY` in `TeamBack/.env` for local development or in the backend service environment for deployment. `OPENAI_TASK_DRAFT_MODEL` is optional and defaults to `gpt-5.4-mini`. Restart the backend after changing either value.
+
+AI drafting sends the selected message and calendar dates to OpenAI. TeamFlow matches names to workspace members locally. When no AI draft is available, the form opens for manual entry.
+
 ## Deploying the backend on Render
 
 Create a Render Web Service using the `TeamBack` root directory, `npm ci` as the build command, and `npm start` as the start command. Set `NODE_VERSION=24.24.0` and `NODE_ENV=production`. The app listens on Render's `PORT` and serves HTTP and Socket.IO on the same port. [Render web service documentation](https://render.com/docs/web-services)

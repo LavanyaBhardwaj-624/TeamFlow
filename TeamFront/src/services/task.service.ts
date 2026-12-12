@@ -4,11 +4,12 @@ export interface CreateTaskDTO {
   title: string;
   description: string;
   priority: TaskPriority;
-  dueDate: string;
+  dueDate?: string;
   tags: string[];
   workspaceId: string;
   creatorId: string;
   assigneeId: string;
+  sourceMessageId?: string;
 }
 
 export interface UpdateTaskDTO {
@@ -110,6 +111,7 @@ class TaskService {
       workspaceId: dto.workspaceId,
       creatorId: dto.creatorId,
       assigneeId: dto.assigneeId,
+      sourceMessageId: dto.sourceMessageId,
   
       });
       // server_response.data.data also contain the taskAssigned , TaskCreateActivity , TaskAssignedActivity so if you need them
