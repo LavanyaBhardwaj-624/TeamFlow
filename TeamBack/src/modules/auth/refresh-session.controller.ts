@@ -1,9 +1,9 @@
 
-import { type Request , type Response , type NextFunction } from 'express'
+import { type Request , type Response } from 'express'
 import { db } from '../../prisma/db.ts'
 import jwt from 'jsonwebtoken'
 
-import { setRefreshCookie , rotateRefreshToken} from '../../utils/tokens.ts'
+import { clearRefreshCookie, setRefreshCookie, rotateRefreshToken } from '../../utils/tokens.ts'
 import { logger } from '../../logging/index.ts';
 
 const log = logger.child({ component: 'auth' });
@@ -37,10 +37,14 @@ export const newRefresh = async (req: Request, res: Response): Promise<void> => 
     // verifies signature, checks Redis, rotates the refresh token
     const { userId, accessToken: newAccess, refreshToken: newRefresh } = await rotateRefreshToken(refreshToken)
  
-    setRefreshCookie(res, newRefresh)
-
     const user = await db.orm.public.User.where({ id: userId}).first();
-    if (!user) { res.clearCookie('refreshToken', { path: '/' }); res.status(401).json({ success: false, error: { code: 'AUTHENTICATION_FAILED', message: 'User session is invalid', status: 401 } }); return; }
+    if (!user) {
+      clearRefreshCookie(res);
+      res.status(401).json({ success: false, error: { code: 'AUTHENTICATION_FAILED', message: 'User session is invalid', status: 401 } });
+      return;
+    }
+
+    setRefreshCookie(res, newRefresh)
     res.status(200).json({
       success: true,
       status: 201,
@@ -62,7 +66,7 @@ export const newRefresh = async (req: Request, res: Response): Promise<void> => 
     if (!(err instanceof jwt.JsonWebTokenError)) {
       log.warn({ err }, 'Session refresh failed');
     }
-    res.clearCookie('refreshToken', { path: '/' })
+    clearRefreshCookie(res)
     res.status(401).json({ 
              success: false , 
             error:{

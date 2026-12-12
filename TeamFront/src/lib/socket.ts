@@ -3,7 +3,7 @@ import { io, Socket } from 'socket.io-client';
 import { API_BASE_URL } from '@/lib/api';
 
 export type SocketPayload = Record<string, unknown>;
-export const socket: Socket = io(API_BASE_URL, { 
+export const socket: Socket = io(API_BASE_URL || undefined, {
   autoConnect: false,
   withCredentials: true
 });
@@ -13,10 +13,9 @@ export function connectSocket(token: string): void {
   if (!socket.connected)
      socket.connect(); 
   }
-export function disconnectSocket(): void { 
-  if (socket.connected)
-     socket.disconnect();
-  }
+export function disconnectSocket(): void {
+  socket.disconnect();
+}
 export function useSocket(event?: string, callback?: (payload: SocketPayload) => void) {
   const [isConnected, setIsConnected] = useState(socket.connected);
   const callbackRef = useRef(callback); callbackRef.current = callback;

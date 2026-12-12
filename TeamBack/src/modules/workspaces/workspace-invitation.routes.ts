@@ -6,6 +6,7 @@ const router = express.Router();
 router.get('/invitations', authenticate, listMyWorkspaceInvitations);
 router.post('/workspaces/:workspaceId/sendinvitations', authenticate, sendWorkspaceInvitation);
 router.post('/invitations/:invitationId/respond', authenticate, respondToWorkspaceInvitation);
+router.get('/workspace/:workspaceId/invitations', authenticate, WorkspaceInvitation);
 router.post('/workspace/:workspaceId/invitations' , authenticate , WorkspaceInvitation);
 
 export default router;

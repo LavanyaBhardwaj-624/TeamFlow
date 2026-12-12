@@ -40,7 +40,7 @@ class ActivityService {
       limit: String(limit),
     });
    try{
-    const server_response = await apiClient.get(`/api/activity/user/${params.toString()}`);
+    const server_response = await apiClient.get(`/api/activity/user?${params.toString()}`);
     return {
       data: server_response.data?.data,
       total: server_response.data?.data.length || 0,

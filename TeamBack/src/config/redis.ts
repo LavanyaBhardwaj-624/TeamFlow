@@ -4,7 +4,9 @@ import { logger } from '../logging/index.ts';
 
 const log = logger.child({ component: 'redis' });
 
-const client = redis.createClient({
+const redisUrl = process.env.REDIS_URL?.trim();
+// Windows can return the legacy redis_url hostname for REDIS_URL.
+const client = redis.createClient(redisUrl && /^rediss?:\/\//i.test(redisUrl) ? { url: redisUrl } : {
     username: 'default',
     password: process.env.redis_password,
     socket: {

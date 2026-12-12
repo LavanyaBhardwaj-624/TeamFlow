@@ -73,7 +73,7 @@ export const WorkspacePage: React.FC = () => {
       <div className="p-8">
         <ErrorState
           title="Workspace not found"
-          message={`Unable to load workspace with identifier "${workspaceId}".`}
+          message={``}
           onRetry={refetch}
         />
       </div>

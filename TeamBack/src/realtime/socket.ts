@@ -1,25 +1,27 @@
 import { Server } from 'socket.io';
-import jwt, { type JwtPayload } from 'jsonwebtoken';
 import type { Server as HttpServer } from 'node:http';
+import { browserCors, isAllowedFrontendOrigin } from '../config/browser.ts';
 import { db } from '../prisma/db.ts';
 import { logger } from '../logging/index.ts';
+import { verifyAccessToken } from '../utils/tokens.ts';
 
 let io: Server | null = null;
 const log = logger.child({ component: 'realtime' });
 
 export const initRealtime = (server: HttpServer): Server => {
-  io = new Server(server, { cors: { origin: ['http://localhost:5173', 'http://localhost:3000'], credentials: true } });
+  io = new Server(server, {
+    cors: browserCors,
+    allowRequest: (req, callback) => callback(null, isAllowedFrontendOrigin(req.headers.origin)),
+  });
   io.use((socket, next) => {
     const token = typeof socket.handshake.auth?.token === 'string' ? socket.handshake.auth.token : '';
     try {
-       const payload = jwt.verify(token, process.env.ACCESS_KEY as string) as JwtPayload; 
-       socket.data.userId = payload.Id; 
-       next(); 
-      } 
-      catch { 
-        log.debug({}, 'Socket authentication failed');
-        next(new Error('Unauthorized')); 
-      }
+      socket.data.userId = verifyAccessToken(token);
+      next();
+    } catch {
+      log.debug({}, 'Socket authentication failed');
+      next(new Error('Unauthorized'));
+    }
   });
   io.on('connection', (socket) => {
     socket.join(`user:${socket.data.userId}`);

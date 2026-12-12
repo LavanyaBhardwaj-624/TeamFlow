@@ -1,18 +1,39 @@
+import '../config/env.ts'
 import jwt, { type JwtPayload } from 'jsonwebtoken'
 import { randomUUID } from 'node:crypto'
-import { type Response } from 'express'
+import { type CookieOptions, type Response } from 'express'
 import redis from '../config/redis.ts'
 
-const ACCESS_KEY = process.env.Access_Key as string
-const REFRESH_KEY = process.env.Refresh_Key as string
+const ACCESS_KEY = (process.env.ACCESS_KEY || process.env.Access_Key) as string
+const REFRESH_KEY = (process.env.REFRESH_KEY || process.env.Refresh_Key) as string
 
 const ACCESS_TTL = '15m'
 export const REFRESH_TTL_SEC = 7 * 24 * 60 * 60 // 7 Days
+const REFRESH_COOKIE = 'refreshToken'
+const isProduction = process.env.NODE_ENV === 'production'
+const configuredSameSite = process.env.SSite?.trim().toLowerCase() || 'none'
+if (isProduction && configuredSameSite !== 'none' && configuredSameSite !== 'lax') {
+  throw new Error('SSite must be lax or none')
+}
+const refreshCookieOptions: CookieOptions = {
+  httpOnly: true,
+  secure: isProduction,
+  sameSite: isProduction && configuredSameSite === 'none' ? 'none' : 'lax',
+  path: '/',
+}
 
 export const refreshKey = (userId: string, jti: string) => `refresh:${userId}:${jti}`
 
 export const signAccessToken = (userId: string) =>
   jwt.sign({ Id: userId }, ACCESS_KEY, { expiresIn: ACCESS_TTL })
+
+export const verifyAccessToken = (token: string): string => {
+  const payload = jwt.verify(token, ACCESS_KEY) as JwtPayload
+  if (typeof payload.Id !== 'string' || !payload.Id) {
+    throw new jwt.JsonWebTokenError('Invalid access token payload')
+  }
+  return payload.Id
+}
 
 export const issueRefreshToken = async (userId: string) => {
   const jti = randomUUID()
@@ -24,6 +45,20 @@ export const issueRefreshToken = async (userId: string) => {
 export const revokeAllForUser = async (userId: string) => {
   for await (const key of redis.scanIterator({ MATCH: `refresh:${userId}:*`, COUNT: 100 })) {
     await redis.del(key)
+  }
+}
+
+export const revokeRefreshToken = async (token: string) => {
+  let payload: JwtPayload
+  try {
+    payload = jwt.verify(token, REFRESH_KEY) as JwtPayload
+  } catch (err) {
+    if (err instanceof jwt.JsonWebTokenError) return
+    throw err
+  }
+  const userId = payload.Id ?? payload.sub
+  if (typeof userId === 'string' && typeof payload.jti === 'string') {
+    await redis.del(refreshKey(userId, payload.jti))
   }
 }
 
@@ -48,19 +83,12 @@ export const rotateRefreshToken = async (token: string) => {
 }
 
 export const setRefreshCookie = (res: Response, token: string) => {
-  const isProduction = process.env.NODE_ENV === 'production'
-  const configuredSameSite = process.env.SSite?.trim().toLowerCase()
-  // SameSite=None requires Secure, and browsers reject that combination on
-  // plain http://localhost. Local frontend/backend development is same-site,
-  // so use Lax unless a production deployment explicitly needs cross-site
-  // cookies.
-  const sameSite = isProduction && configuredSameSite === 'none' ? 'none' : 'lax'
-
-  res.cookie('refreshToken', token, {
-    httpOnly: true,
-    secure: isProduction || sameSite === 'none',
-    sameSite,
-    path: '/',
+  res.cookie(REFRESH_COOKIE, token, {
+    ...refreshCookieOptions,
     maxAge: REFRESH_TTL_SEC * 1000,
   })
+}
+
+export const clearRefreshCookie = (res: Response) => {
+  res.clearCookie(REFRESH_COOKIE, refreshCookieOptions)
 }

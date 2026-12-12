@@ -1,8 +1,7 @@
 
-import '../config/env.ts'
 import { type Request , type Response , type NextFunction } from 'express'
-import jwt, { type JwtPayload} from 'jsonwebtoken'
 import { logger } from '../logging/index.ts'
+import { verifyAccessToken } from '../utils/tokens.ts'
 
 const log = logger.child({ component: 'authentication' })
 
@@ -33,8 +32,7 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
   }
  
     try {
-      const decoded = jwt.verify(accessToken, process.env.ACCESS_KEY as string) as JwtPayload
-      req.userId = decoded.Id as string
+      req.userId = verifyAccessToken(accessToken)
       return next()
     } catch {
        log.debug({}, 'Access token verification failed')

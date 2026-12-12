@@ -66,14 +66,18 @@ const RealtimeSync: React.FC = () => {
       return () => disconnectSocket(); 
   }, [isAuthenticated, token]);
   
-  useEffect(() => { 
-    if (activeWorkspaceId && socket.connected) 
-      socket.emit('workspace:join', activeWorkspaceId); 
-    return () => { 
-      if (activeWorkspaceId) 
-        socket.emit('workspace:leave', activeWorkspaceId); 
-      }; 
-    }, [activeWorkspaceId]);
+  useEffect(() => {
+    if (!activeWorkspaceId) return;
+
+    const joinWorkspace = () => socket.emit('workspace:join', activeWorkspaceId);
+    socket.on('connect', joinWorkspace);
+    if (socket.connected) joinWorkspace();
+
+    return () => {
+      socket.off('connect', joinWorkspace);
+      if (socket.connected) socket.emit('workspace:leave', activeWorkspaceId);
+    };
+  }, [activeWorkspaceId]);
 
   useEffect(() => { 
     const onWorkspace = (payload: { workspace?: import('@/types').Workspace }) => { 
