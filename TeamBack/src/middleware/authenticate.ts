@@ -1,7 +1,8 @@
 
+import '../config/env.ts'
 import { type Request , type Response , type NextFunction } from 'express'
+import jwt, { type JwtPayload} from 'jsonwebtoken'
 import { logger } from '../logging/index.ts'
-import { verifyAccessToken } from '../utils/tokens.ts'
 
 const log = logger.child({ component: 'authentication' })
 
@@ -32,7 +33,8 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
   }
  
     try {
-      req.userId = verifyAccessToken(accessToken)
+      const decoded = jwt.verify(accessToken, process.env.ACCESS_KEY as string) as JwtPayload
+      req.userId = decoded.Id as string
       return next()
     } catch {
        log.debug({}, 'Access token verification failed')
@@ -47,24 +49,3 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
     }
     return;
   }
- 
-  // 2. Fall back to the refresh token (cookie)
-//   const refreshToken: string | undefined = req.cookies?.refreshToken
-//   if (!refreshToken) {
-//     res.status(401).json({ message: 'Authentication failed' })
-//     return
-//   }
- 
-//   try {
-//     // verifies signature, checks Redis, rotates the refresh token
-//     const { userId, accessToken: newAccess, refreshToken: newRefresh } = await rotateRefreshToken(refreshToken)
- 
-//     setRefreshCookie(res, newRefresh)
-//     res.setHeader('x-access-token', newAccess) // client should store & use this
-//     req.userId = userId
-//     return next()
-//   } catch {
-//     res.clearCookie('refreshToken')
-//     res.status(401).json({ message: 'Authentication failed' })
-//   }
-// }

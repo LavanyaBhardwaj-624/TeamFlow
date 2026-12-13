@@ -46,6 +46,161 @@ The browser reads and writes workspace data through the Express API. PostgreSQL 
 
 Gemini and Cloudinary are optional. A draft request sends the selected message and date context to Gemini. The backend matches assignees against workspace members locally. Cloudinary receives profile images and returns URLs that TeamFlow stores in PostgreSQL. Google may use free-tier Gemini inputs and outputs to improve its services. [Gemini API data terms](https://aistudio.google.com/docs/terms#data-use-unpaid)
 
+### Database schema
+
+Defined in [TeamBack/src/prisma/contract.prisma](TeamBack/src/prisma/contract.prisma) across 12 PostgreSQL models:
+
+```mermaid
+erDiagram
+    User {
+        uuid id PK
+        string email UK
+        string name "nullable"
+        string passwordHash
+        string title "nullable"
+        string description "nullable"
+        string imageUrl "nullable"
+        timestamptz createdAt
+    }
+
+    Workspace {
+        uuid id PK
+        string name
+        string slug UK
+        string description "nullable"
+        uuid createdBy FK
+        timestamptz createdAt
+    }
+
+    WorkspaceMember {
+        uuid id PK
+        uuid workspaceId FK "UK(workspaceId, userId)"
+        uuid userId FK "UK(workspaceId, userId)"
+        WorkspaceRole role
+        timestamptz joinedAt
+    }
+
+    WorkspaceInvitation {
+        uuid id PK
+        uuid workspaceId FK
+        uuid invitedBy FK
+        string email
+        WorkspaceRole role
+        InvitationStatus status
+        string tokenHash UK
+        timestamptz expiresAt
+        timestamptz acceptedAt "nullable"
+        timestamptz declinedAt "nullable"
+        timestamptz revokedAt "nullable"
+        timestamptz createdAt
+    }
+
+    Task {
+        uuid id PK "UK(id, workspaceId)"
+        uuid workspaceId FK "UK(id, workspaceId)"
+        uuid createdBy FK
+        string title
+        string description "nullable"
+        TaskStatus status
+        TaskPriority priority
+        string_array tags
+        timestamptz dueAt "nullable"
+        timestamptz createdAt
+        timestamptz updatedAt
+    }
+
+    TaskAssignee {
+        uuid taskId PK "FK -> Task"
+        uuid userId PK "FK -> WorkspaceMember"
+        uuid workspaceId FK
+        timestamptz assignedAt
+    }
+
+    TaskComment {
+        uuid id PK
+        uuid taskId FK
+        uuid userId FK
+        string content
+        timestamptz createdAt
+    }
+
+    TaskActivity {
+        uuid id PK
+        uuid workspaceId FK
+        uuid taskId FK "nullable"
+        uuid actorId FK "nullable"
+        ActivityType type
+        string description "nullable"
+        json metadata "nullable"
+        timestamptz createdAt
+    }
+
+    ChatChannel {
+        uuid id PK "UK(id, workspaceId)"
+        uuid workspaceId FK "UK(workspaceId, name)"
+        uuid createdBy FK
+        string name
+        string description "nullable"
+        ChannelType type
+        boolean isDefault
+        timestamptz createdAt
+    }
+
+    ChannelMember {
+        uuid channelId PK "FK -> ChatChannel"
+        uuid memberId PK "FK -> WorkspaceMember"
+        uuid workspaceId FK
+        ChannelRole role
+        timestamptz joinedAt
+    }
+
+    JoinRequest {
+        uuid id PK
+        uuid channelId FK
+        uuid senderId FK
+        uuid responseBy FK "nullable"
+        RequestStatus status
+        timestamptz createdAt
+        timestamptz responseAt "nullable"
+    }
+
+    Message {
+        uuid id PK
+        uuid channelId FK
+        uuid senderId FK "nullable"
+        string content
+        timestamptz createdAt
+        timestamptz editedAt "nullable"
+        timestamptz deletedAt "nullable"
+    }
+
+    User ||--o{ Workspace : "creates"
+    User ||--o{ WorkspaceMember : "holds"
+    Workspace ||--o{ WorkspaceMember : "has"
+    User ||--o{ WorkspaceInvitation : "sends"
+    Workspace ||--o{ WorkspaceInvitation : "scopes"
+    Workspace ||--o{ Task : "contains"
+    User ||--o{ Task : "creates"
+    Task ||--o{ TaskAssignee : "assigned via"
+    WorkspaceMember ||--o{ TaskAssignee : "assigned to"
+    Task ||--o{ TaskComment : "has"
+    User ||--o{ TaskComment : "writes"
+    Workspace ||--o{ TaskActivity : "logs"
+    Task |o--o{ TaskActivity : "referenced by"
+    User |o--o{ TaskActivity : "acts in"
+    Workspace ||--o{ ChatChannel : "has"
+    User ||--o{ ChatChannel : "creates"
+    ChatChannel ||--o{ ChannelMember : "includes"
+    WorkspaceMember ||--o{ ChannelMember : "joins"
+    ChatChannel ||--o{ JoinRequest : "receives"
+    User ||--o{ JoinRequest : "requests"
+    User |o--o{ JoinRequest : "responds to"
+    ChatChannel ||--o{ Message : "contains"
+    User |o--o{ Message : "sends"
+```
+
+Note that `TaskAssignee` and `ChannelMember` use composite foreign keys referencing `(id, workspaceId)` on `Task` and `(workspaceId, userId)` on `WorkspaceMember` so assignments and channel memberships cannot cross workspace boundaries.
+
 ## Project structure
 
 ```text
